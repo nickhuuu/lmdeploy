@@ -197,15 +197,20 @@ class JsonToolParser(ToolParser):
 
             if self._phase == 'key':
                 # Whitespace is valid here; extra commas are ignored while recovering the next field.
+                before_separators = pos
                 while pos < size and (text[pos].isspace() or text[pos] == ','):
                     pos += 1
-                if pos == size:
-                    break
+                if pos != before_separators:
+                    # Re-enter the shared outer-tag check at the first non-separator.
+                    continue
                 if text[pos] == '}':
                     pos += 1
                     self._finish_envelope(deltas)
                     continue
                 if text[pos] != '"':
+                    # A split outer marker is not a malformed key. Retain only a possible prefix.
+                    if close_tag and size - pos < len(close_tag) and close_tag.startswith(text[pos:]):
+                        break
                     # Recover by scanning for the next quoted field name or closing brace.
                     pos += 1
                     continue

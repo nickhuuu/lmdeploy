@@ -3,7 +3,7 @@ import pytest
 
 from lmdeploy.serve.parsers.tool_parser import ToolParserManager
 
-from .helpers import feed_tool_payload, tool_arguments
+from .helpers import feed_tool_chunks, feed_tool_payload, tool_arguments
 
 
 @pytest.mark.parametrize('parser_name', ['qwen3', 'internlm', 'llama3'])
@@ -34,6 +34,22 @@ def test_split_function_name_releases_arguments_only_after_name(parser_name, arg
     assert [delta.function.name for delta in deltas if delta.function.name is not None] == ['get_weather']
     assert deltas[0].function.arguments is None
     assert tool_arguments(deltas) == arguments
+
+
+@pytest.mark.parametrize('parser_name', ['qwen3', 'internlm'])
+def test_key_recovery_preserves_split_closer_and_trailing_content(parser_name):
+    parser = ToolParserManager.get(parser_name)()
+    close = parser.get_tool_close_tag()
+    prefix = '{"name":"f", ,\n\t'
+    tail = 'OK' + parser.get_tool_open_tag() + '{"name":"g"}' + close
+
+    for split in range(len(close) + 1):
+        chunks = [prefix + close[:split], close[split:] + tail]
+        pending, deltas, _ = feed_tool_chunks(parser, chunks)
+        assert parser.block_closed
+        assert pending == tail
+        assert [delta.function.name for delta in deltas if delta.function.name] == ['f']
+        assert tool_arguments(deltas) == '{}'
 
 
 @pytest.mark.parametrize('parser_name', ['qwen3', 'internlm', 'llama3'])

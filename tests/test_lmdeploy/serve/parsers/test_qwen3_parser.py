@@ -479,7 +479,8 @@ class TestQwenResponseParserStreaming:
 
 class TestQwenResponseParserComplete:
 
-    def test_parse_complete_keeps_next_tool_separate_after_malformed_envelope(self):
+    @pytest.mark.parametrize(('ending', 'between'), [(',"arguments":{} ', ''), (', ', 'OK')])
+    def test_parse_complete_keeps_next_tool_separate_after_malformed_envelope(self, ending, between):
         class PlainQwenResponseParser(ResponseParserManager.get('default')):
             reasoning_parser_cls = None
             tool_parser_cls = Qwen3ToolParser
@@ -495,11 +496,12 @@ class TestQwenResponseParserComplete:
             tool_choice='auto',
         )
         parser = PlainQwenResponseParser(request=request)
-        text = '<tool_call>{"name":"f","arguments":{} </tool_call><tool_call>{"name":"g","arguments":{}}</tool_call>'
+        text = ('<tool_call>{"name":"f"' + ending + '</tool_call>' + between
+                + '<tool_call>{"name":"g","arguments":{}}</tool_call>')
 
         content, tool_calls, reasoning = parser.parse_complete(text)
 
-        assert content is None
+        assert content == (between or None)
         assert reasoning is None
         assert [(call.function.name, call.function.arguments) for call in tool_calls] == [('f', '{}'), ('g', '{}')]
 
