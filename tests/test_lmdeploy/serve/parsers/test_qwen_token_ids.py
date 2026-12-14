@@ -113,6 +113,24 @@ def test_qwen_literal_tool_argument(vocabulary, complete, batch, skip):
         '', '', [('save_note', {'text': value})])
 
 
+@pytest.mark.parametrize('split', range(1, len('</parameter>')))
+def test_qwen_text_stream_split_parameter_close(vocabulary, split):
+    parser = make_parser(vocabulary, reasoning='deepseek-v3', stream=True)
+    assert not parser.requires_output_chunks
+
+    # The first prefix turns out to be literal; the second closes the argument.
+    value = 'hello' + '</parameter>'[:split] + '!'
+    text = CALL.replace('hello', value) + CALL
+    first = text.index('!')
+    second = text.index('</parameter>') + split
+    rows = parser.stream_chunk(text[:first], vocabulary.enc(text[:first]))
+    rows.extend(parser.stream_chunk(text[first:second], vocabulary.enc(text[first:second])))
+    rows.extend(parser.stream_chunk(text[second:], vocabulary.enc(text[second:]), final=True))
+    calls = parser.tool_parser.build_tool_calls([call for delta, _ in rows for call in delta.tool_calls or []])
+    assert [(call.function.name, json.loads(call.function.arguments)) for call in calls] == [
+        ('save_note', {'text': value}), ('save_note', {'text': 'hello'})]
+
+
 @pytest.mark.parametrize(('reasoning', 'tool', 'terminals'), [
     ('default', 'qwen3coder', CONTROL_TAGS),
     ('default', None, CONTROL_TAGS[:2]),
